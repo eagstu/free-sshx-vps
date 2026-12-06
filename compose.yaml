@@ -12,6 +12,12 @@ services:
     restart: unless-stopped
     init: true
 
+    deploy:
+      resources:
+        limits:
+          cpus: "3"
+          memory: 16g
+
     ports:
       - "10000:10000"
 
