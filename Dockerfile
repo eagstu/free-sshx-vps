@@ -1,4 +1,3 @@
-
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -10,13 +9,37 @@ ENV DOCKER_HOST=unix:///var/run/docker.sock
 
 WORKDIR /app
 
+# Docker Engine via repositorio oficial (inclui docker-compose v2 e
+# docker-ce-rootless-extras, necessario para o fallback rootless,
+# que funciona em hosts que bloqueiam CAP_SYS_ADMIN mas permitem
+# user namespaces nao privilegiados).
 RUN apt-get update && apt-get install -y \
-    sudo \
-    curl \
-    wget \
     ca-certificates \
+    curl \
     gnupg \
     lsb-release \
+    && install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
+    && chmod a+r /etc/apt/keyrings/docker.asc \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list \
+    && apt-get update \
+    && apt-get install -y \
+      docker-ce \
+      docker-ce-cli \
+      containerd.io \
+      docker-buildx-plugin \
+      docker-compose-plugin \
+      docker-ce-rootless-extras \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update && apt-get install -y \
+    sudo \
+    uidmap \
+    dbus-user-session \
+    fuse-overlayfs \
+    slirp4netns \
+    iptables \
+    wget \
     apt-transport-https \
     software-properties-common \
     bash \
@@ -84,9 +107,6 @@ RUN apt-get update && apt-get install -y \
     cron \
     tzdata \
     locales \
-    iptables \
-    docker.io \
-    docker-compose-v2 \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -95,6 +115,10 @@ RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime \
 
 RUN echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
     && chmod 440 /etc/sudoers.d/ubuntu
+
+# subuid/subgid para o modo rootless do Docker
+RUN grep -q '^ubuntu:' /etc/subuid 2>/dev/null || \
+      usermod --add-subuids 100000-165535 --add-subgids 100000-165535 ubuntu
 
 RUN mkdir -p /run/sshd /app/bin /var/lib/docker
 
@@ -120,7 +144,7 @@ ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
       amd64) SSHX_ARCH="x86_64" ;; \
       arm64) SSHX_ARCH="aarch64" ;; \
-      *) echo "Arquitetura não suportada pelo SSHX: ${TARGETARCH}"; exit 1 ;; \
+      *) echo "Arquitetura nao suportada pelo SSHX: ${TARGETARCH}"; exit 1 ;; \
     esac \
     && curl -fsSL \
     "https://s3.amazonaws.com/sshx/sshx-${SSHX_ARCH}-unknown-linux-musl.tar.gz" \
@@ -142,7 +166,5 @@ ENV PATH="/app/bin:${PATH}"
 EXPOSE 10000
 
 USER root
-
-ENTRYPOINT ["/bin/bash", "/usr/local/bin/docker-entrypoint.sh"]
 
 ENTRYPOINT ["/bin/bash", "/usr/local/bin/docker-entrypoint.sh"]
