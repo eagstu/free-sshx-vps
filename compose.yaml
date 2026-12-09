@@ -28,7 +28,7 @@ services:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       DOCKER_HOST: unix:///var/run/docker.sock
-      DOCKER_STORAGE_DRIVER: overlay2
+      DOCKER_STORAGE_DRIVER: vfs
 
     volumes:
       - ubuntu-root:/root
